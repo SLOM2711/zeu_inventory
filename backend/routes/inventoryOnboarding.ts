@@ -9,7 +9,11 @@ export interface OnboardingRequest {
   shopType: 'small' | 'medium' | 'large';
   latitude: number;
   longitude: number;
+  mobileNumber: string;
+  fullAddress: string;
 }
+
+export type VerificationStatus = 'SOFT_LAUNCH' | 'VERIFIED' | 'SUSPENDED' | 'REJECTED';
 
 export interface GeoDemographics {
   areaType: 'residential' | 'commercial' | 'mixed' | 'industrial';
@@ -47,6 +51,53 @@ export interface CuratedInventoryResponse {
   generatedAt: string;
   syncId: string;
 }
+
+export interface ShopRecord {
+  shopId: string;
+  syncId: string;
+  managerName: string;
+  shopName: string;
+  mobileNumber: string;
+  shopType: 'small' | 'medium' | 'large';
+  latitude: number;
+  longitude: number;
+  fullAddress: string;
+  demographics: GeoDemographics;
+  totalCuratedProducts: number;
+  verificationStatus: VerificationStatus;
+  deliveryRadiusKm: number;
+  dailyOrderCap: number | null;
+  isBadgeVerified: boolean;
+  adminReviewNotes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CommitRequest {
+  syncId: string;
+}
+
+export interface CommitResponse {
+  success: boolean;
+  shop?: ShopRecord;
+  message: string;
+}
+
+export interface AdminActionRequest {
+  action: 'approve' | 'reject' | 'suspend';
+  notes?: string;
+}
+
+export interface AdminStatsResponse {
+  total: number;
+  softLaunch: number;
+  verified: number;
+  suspended: number;
+  rejected: number;
+}
+
+const pendingSyncStore = new Map<string, { request: OnboardingRequest; response: CuratedInventoryResponse }>();
+const shopsStore = new Map<string, ShopRecord>();
 
 const masterDataset: Product[] = [
   // 1. Dairy & Milk Products
@@ -431,21 +482,38 @@ const masterDataset: Product[] = [
 ];
 
 export function enrichLocation(lat: number, lng: number): GeoDemographics {
+  let areaType: 'residential' | 'commercial' | 'mixed' | 'industrial' = 'mixed';
+  let populationDensity: 'low' | 'medium' | 'high' = 'medium';
+
+  if (lat >= 8 && lat < 15) {
+    areaType = (lng % 2 > 1) ? 'commercial' : 'mixed';
+    populationDensity = 'medium';
+  } else if (lat >= 15 && lat < 23) {
+    areaType = 'residential';
+    populationDensity = (lat % 2 > 1) ? 'high' : 'medium';
+  } else if (lat >= 23 && lat < 30) {
+    areaType = 'mixed';
+    populationDensity = 'high';
+  } else if (lat >= 30 && lat <= 37) {
+    areaType = (lng % 2 > 1) ? 'residential' : 'mixed';
+    populationDensity = 'low';
+  }
+
   const hash = Math.abs(Math.sin(lat * lng)) * 10000;
   
-  const areaTypes: ('residential' | 'commercial' | 'mixed' | 'industrial')[] = ['residential', 'commercial', 'mixed', 'industrial'];
-  const densities: ('low' | 'medium' | 'high')[] = ['low', 'medium', 'high'];
   const incomes: ('low' | 'middle' | 'upper-middle' | 'high')[] = ['low', 'middle', 'upper-middle', 'high'];
 
+  const footfall = 500 + Math.floor((hash % 1) * 14500);
+
   return {
-    areaType: areaTypes[Math.floor(hash) % 4],
-    populationDensity: densities[Math.floor(hash / 4) % 3],
+    areaType,
+    populationDensity,
     nearbySchools: hash % 2 > 0.5,
     nearbyColleges: hash % 3 > 1.5,
     nearbyOffices: hash % 5 > 2.5,
     nearbyHospitals: hash % 7 > 3.5,
     incomeLevel: incomes[Math.floor(hash / 21) % 4],
-    footfallEstimate: Math.floor(hash % 1000) * 10 + 500,
+    footfallEstimate: footfall,
   };
 }
 
@@ -498,7 +566,7 @@ export function curateInventory(request: OnboardingRequest, demographics: GeoDem
 router.post('/api/onboard/smart-sync', (req: Request, res: Response): void => {
   const body = req.body as Partial<OnboardingRequest>;
   
-  if (!body.managerName || !body.shopName || !body.shopType || body.latitude === undefined || body.longitude === undefined) {
+  if (!body.managerName || !body.shopName || !body.shopType || body.latitude === undefined || body.longitude === undefined || !body.mobileNumber || !body.fullAddress) {
     res.status(400).json({ error: 'Missing required fields in OnboardingRequest.' });
     return;
   }
@@ -510,6 +578,16 @@ router.post('/api/onboard/smart-sync', (req: Request, res: Response): void => {
   
   if (typeof body.latitude !== 'number' || typeof body.longitude !== 'number') {
     res.status(400).json({ error: 'Latitude and longitude must be numbers.' });
+    return;
+  }
+
+  if (!/^[6-9]\d{9}$/.test(body.mobileNumber)) {
+    res.status(400).json({ error: 'Invalid Indian mobile number.' });
+    return;
+  }
+
+  if (typeof body.fullAddress !== 'string' || body.fullAddress.trim() === '') {
+    res.status(400).json({ error: 'fullAddress must be a non-empty string.' });
     return;
   }
 
@@ -526,7 +604,119 @@ router.post('/api/onboard/smart-sync', (req: Request, res: Response): void => {
     syncId: crypto.randomUUID()
   };
 
+  pendingSyncStore.set(response.syncId, { request, response });
+
   res.json(response);
+});
+
+router.post('/api/onboard/commit', (req: Request, res: Response): void => {
+  const { syncId } = req.body as Partial<CommitRequest>;
+  if (!syncId) {
+    res.status(400).json({ error: 'Missing syncId' });
+    return;
+  }
+
+  const pendingSync = pendingSyncStore.get(syncId);
+  if (!pendingSync) {
+    res.status(404).json({ error: 'Sync session not found or already committed' });
+    return;
+  }
+
+  const { request, response } = pendingSync;
+  
+  const shopId = crypto.randomUUID();
+  const now = new Date().toISOString();
+
+  const shopRecord: ShopRecord = {
+    shopId,
+    syncId,
+    managerName: request.managerName,
+    shopName: request.shopName,
+    mobileNumber: request.mobileNumber,
+    shopType: request.shopType,
+    latitude: request.latitude,
+    longitude: request.longitude,
+    fullAddress: request.fullAddress,
+    demographics: response.enrichedDemographics,
+    totalCuratedProducts: response.totalCuratedProducts,
+    verificationStatus: 'SOFT_LAUNCH',
+    deliveryRadiusKm: 1.0,
+    dailyOrderCap: 10,
+    isBadgeVerified: false,
+    adminReviewNotes: '',
+    createdAt: now,
+    updatedAt: now
+  };
+
+  shopsStore.set(shopId, shopRecord);
+  pendingSyncStore.delete(syncId);
+
+  const commitRes: CommitResponse = {
+    success: true,
+    shop: shopRecord,
+    message: 'Shop committed successfully under SOFT_LAUNCH'
+  };
+
+  res.json(commitRes);
+});
+
+router.get('/api/admin/shops', (req: Request, res: Response): void => {
+  const status = req.query.status as string | undefined;
+  
+  let shops = Array.from(shopsStore.values());
+  if (status) {
+    shops = shops.filter(s => s.verificationStatus === status);
+  }
+
+  shops.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  res.json(shops);
+});
+
+router.post('/api/admin/shops/:shopId/review', (req: Request, res: Response): void => {
+  const { shopId } = req.params;
+  const { action, notes } = req.body as Partial<AdminActionRequest>;
+
+  if (!action || !['approve', 'reject', 'suspend'].includes(action)) {
+    res.status(400).json({ error: 'Invalid action. Must be approve, reject, or suspend.' });
+    return;
+  }
+
+  const shop = shopsStore.get(shopId);
+  if (!shop) {
+    res.status(404).json({ error: 'Shop not found' });
+    return;
+  }
+
+  if (action === 'approve') {
+    shop.verificationStatus = 'VERIFIED';
+    shop.deliveryRadiusKm = 5.0;
+    shop.dailyOrderCap = null;
+    shop.isBadgeVerified = true;
+  } else if (action === 'reject') {
+    shop.verificationStatus = 'REJECTED';
+  } else if (action === 'suspend') {
+    shop.verificationStatus = 'SUSPENDED';
+  }
+
+  shop.adminReviewNotes = notes || '';
+  shop.updatedAt = new Date().toISOString();
+
+  res.json(shop);
+});
+
+router.get('/api/admin/stats', (req: Request, res: Response): void => {
+  const shops = Array.from(shopsStore.values());
+  
+  const stats: AdminStatsResponse = {
+    total: shops.length,
+    softLaunch: shops.filter(s => s.verificationStatus === 'SOFT_LAUNCH').length,
+    verified: shops.filter(s => s.verificationStatus === 'VERIFIED').length,
+    suspended: shops.filter(s => s.verificationStatus === 'SUSPENDED').length,
+    rejected: shops.filter(s => s.verificationStatus === 'REJECTED').length,
+  };
+
+  res.json(stats);
 });
 
 export default router;

@@ -32,9 +32,11 @@ import {
 export interface ShopProfileData {
   managerName: string;
   shopName: string;
+  mobileNumber: string;
   shopType: 'small' | 'medium' | 'large';
   latitude: number;
   longitude: number;
+  fullAddress: string;
 }
 
 export interface GeoDemographics {
@@ -70,9 +72,29 @@ export interface CuratedInventoryResponse {
   curatedProducts: Product[];
 }
 
+export interface ShopRecord {
+  shopId: string;
+  syncId: string;
+  managerName: string;
+  shopName: string;
+  mobileNumber: string;
+  shopType: 'small' | 'medium' | 'large';
+  latitude: number;
+  longitude: number;
+  fullAddress: string;
+  totalCuratedProducts: number;
+  verificationStatus: 'SOFT_LAUNCH' | 'VERIFIED' | 'SUSPENDED' | 'REJECTED';
+  deliveryRadiusKm: number;
+  dailyOrderCap: number | null;
+  isBadgeVerified: boolean;
+  adminReviewNotes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 interface InventoryPreviewProps {
   shopData: ShopProfileData;
-  onConfirm: (syncId: string) => void;
+  onConfirm: (shopRecord: ShopRecord) => void;
   onBack: () => void;
 }
 
@@ -167,12 +189,30 @@ export default function InventoryPreview({ shopData, onConfirm, onBack }: Invent
     setExpandedCategories(nextSet);
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!data) return;
     setConfirming(true);
-    setTimeout(() => {
-      onConfirm(data.syncId);
-    }, 800);
+    try {
+      const apiUrl = Platform.OS === 'android'
+        ? 'http://10.0.2.2:3000/api/onboard/commit'
+        : 'http://localhost:3000/api/onboard/commit';
+
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ syncId: data.syncId }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Commit failed: ${response.status}`);
+      }
+
+      const result: { success: boolean; shop: ShopRecord; message: string } = await response.json();
+      onConfirm(result.shop);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to commit inventory. Please try again.');
+      setConfirming(false);
+    }
   };
 
   const groupedProducts = useMemo(() => {
