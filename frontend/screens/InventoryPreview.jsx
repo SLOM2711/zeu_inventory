@@ -450,7 +450,43 @@ export default function InventoryPreview({ shopData, onConfirm, onBack }) {
         <View style={styles.listContainer}>
           {Object.keys(groupedProducts).length === 0 ? (
             <View style={styles.emptyState}>
-              <Text style={styles.emptyStateText}>No products found for "{searchQuery}"</Text>
+              <Text style={styles.emptyStateText}>No local products found for "{searchQuery}"</Text>
+              <TouchableOpacity
+                style={styles.externalSearchBtn}
+                onPress={async () => {
+                  if (!searchQuery.trim()) return;
+                  try {
+                    const apiUrl = Platform.OS === 'android'
+                      ? `http://10.0.2.2:3000/api/products/external-search?q=${encodeURIComponent(searchQuery)}`
+                      : `http://localhost:3000/api/products/external-search?q=${encodeURIComponent(searchQuery)}`;
+                    const res = await fetch(apiUrl);
+                    if (res.ok) {
+                      const extData = await res.json();
+                      if (extData.results && extData.results.length > 0) {
+                        const newExtProducts = extData.results;
+                        setData(prev => {
+                          if (!prev) return prev;
+                          const existingIds = new Set(prev.curatedProducts.map(p => p.id));
+                          const toAdd = newExtProducts.filter(p => !existingIds.has(p.id));
+                          return {
+                            ...prev,
+                            curatedProducts: [...toAdd, ...prev.curatedProducts],
+                            totalCuratedProducts: prev.curatedProducts.length + toAdd.length
+                          };
+                        });
+                        setActionSuccessMessage(`Added ${newExtProducts.length} items from global search!`);
+                        setTimeout(() => setActionSuccessMessage(null), 3000);
+                      }
+                    }
+                  } catch (e) {
+                    console.error(e);
+                  }
+                }}
+                activeOpacity={0.8}
+              >
+                <Sparkles color="#00D2FF" size={16} style={{ marginRight: 6 }} />
+                <Text style={styles.externalSearchBtnText}>Search Global Catalog for "{searchQuery}"</Text>
+              </TouchableOpacity>
             </View>
           ) : (
             Object.entries(groupedProducts).map(([category, products]) => {
@@ -897,7 +933,23 @@ const styles = StyleSheet.create({
   },
   emptyStateText: {
     color: '#8B8BA3',
-    fontSize: 16,
+    fontSize: 15,
+    marginBottom: 16,
+  },
+  externalSearchBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0F2634',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#00D2FF',
+  },
+  externalSearchBtnText: {
+    color: '#00D2FF',
+    fontSize: 13,
+    fontWeight: 'bold',
   },
   categoryCard: {
     backgroundColor: '#14141F',
