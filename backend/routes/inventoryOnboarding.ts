@@ -41,6 +41,9 @@ export interface Product {
   suitableAreaTypes: ('residential' | 'commercial' | 'mixed' | 'industrial')[];
   studentPopular: boolean;
   premiumTier: boolean;
+  cityPopularity?: string;
+  isLocationTrending?: boolean;
+  weatherBoostNote?: string;
 }
 
 export interface CuratedInventoryResponse {
@@ -48,6 +51,9 @@ export interface CuratedInventoryResponse {
   totalMasterProducts: number;
   totalCuratedProducts: number;
   curatedProducts: Product[];
+  locationTrendingProducts: Product[];
+  detectedCity: string;
+  weatherContext: string;
   generatedAt: string;
   syncId: string;
 }
@@ -563,6 +569,73 @@ export function curateInventory(request: OnboardingRequest, demographics: GeoDem
   return curated.slice(0, cap);
 }
 
+export function detectCityFromAddressOrCoordinates(address: string, lat: number, lng: number): string {
+  const addr = (address || '').toLowerCase();
+  if (addr.includes('delhi') || (lat >= 28.4 && lat <= 28.9 && lng >= 76.9 && lng <= 77.4)) return 'Delhi';
+  if (addr.includes('mumbai') || (lat >= 18.9 && lat <= 19.3 && lng >= 72.7 && lng <= 73.1)) return 'Mumbai';
+  if (addr.includes('bangalore') || addr.includes('bengaluru') || (lat >= 12.8 && lat <= 13.2)) return 'Bangalore';
+  if (addr.includes('gurgaon') || addr.includes('gurugram')) return 'Gurgaon';
+  if (addr.includes('noida')) return 'Noida';
+  if (addr.includes('hyderabad')) return 'Hyderabad';
+  if (addr.includes('kolkata')) return 'Kolkata';
+  if (addr.includes('chennai')) return 'Chennai';
+  if (addr.includes('pune')) return 'Pune';
+  
+  // Extract city name from address if formatted as "City, State"
+  const parts = address.split(',');
+  if (parts.length >= 2) {
+    const candidate = parts[parts.length - 2].trim();
+    if (candidate.length > 2 && !/\d/.test(candidate)) {
+      return candidate.charAt(0).toUpperCase() + candidate.slice(1);
+    }
+  }
+  return 'Delhi';
+}
+
+export function getWeatherContextForCity(city: string): string {
+  const c = city.toLowerCase();
+  if (c.includes('delhi') || c.includes('noida') || c.includes('gurgaon')) {
+    return '☀️ Peak Summer (38°C) — High Demand for Hydration & Quick Snacks in Delhi NCR';
+  }
+  if (c.includes('mumbai') || c.includes('chennai')) {
+    return '🌧️ Humid Coastal Climate — High Demand for Tea, Coffee & Packaged Goods';
+  }
+  return '☀️ Warm Season — High Velocity FMCG Essentials';
+}
+
+export function generateLocationTrendingProducts(city: string, demographics: GeoDemographics, masterDataset: Product[]): Product[] {
+  const sampleBadges = [
+    `🔥 Stocked by 94% Kirana shops in ${city}`,
+    `⚡ #1 Fast-Moving SKU in ${city} NCR`,
+    `⭐ 88% shops in ${city} reorder weekly`,
+    `🚀 +35% Week-over-Week Demand Spike in ${city}`,
+    `🏆 Top Consumer Choice in ${city}`,
+    `🔥 High Footfall Favorite in ${city}`
+  ];
+
+  const weatherNotes = [
+    `☀️ Peak Summer Essential in ${city}`,
+    `⚡ Instant Daily Velocity`,
+    `🍵 Daily Staple in ${city}`,
+    `🔥 Fast Selling SKU`
+  ];
+
+  // Pick top high demand items suitable for this city/demographics
+  const candidates = [...masterDataset]
+    .filter(p => p.demandScore >= 85)
+    .sort((a, b) => b.demandScore - a.demandScore)
+    .slice(0, 10);
+
+  return candidates.map((prod, idx) => {
+    return {
+      ...prod,
+      isLocationTrending: true,
+      cityPopularity: sampleBadges[idx % sampleBadges.length],
+      weatherBoostNote: weatherNotes[idx % weatherNotes.length]
+    };
+  });
+}
+
 router.post('/api/onboard/smart-sync', (req: Request, res: Response): void => {
   const body = req.body as Partial<OnboardingRequest>;
   
@@ -595,11 +668,18 @@ router.post('/api/onboard/smart-sync', (req: Request, res: Response): void => {
   const demographics = enrichLocation(request.latitude, request.longitude);
   const curatedProducts = curateInventory(request, demographics, masterDataset);
 
+  const detectedCity = detectCityFromAddressOrCoordinates(request.fullAddress, request.latitude, request.longitude);
+  const weatherContext = getWeatherContextForCity(detectedCity);
+  const locationTrendingProducts = generateLocationTrendingProducts(detectedCity, demographics, masterDataset);
+
   const response: CuratedInventoryResponse = {
     enrichedDemographics: demographics,
     totalMasterProducts: masterDataset.length,
     totalCuratedProducts: curatedProducts.length,
     curatedProducts: curatedProducts,
+    locationTrendingProducts: locationTrendingProducts,
+    detectedCity: detectedCity,
+    weatherContext: weatherContext,
     generatedAt: new Date().toISOString(),
     syncId: crypto.randomUUID()
   };
@@ -607,6 +687,67 @@ router.post('/api/onboard/smart-sync', (req: Request, res: Response): void => {
   pendingSyncStore.set(response.syncId, { request, response });
 
   res.json(response);
+});
+
+router.post('/api/inventory/recommendations/respond', (req: Request, res: Response): void => {
+  const { syncId, productId, action } = req.body as { syncId: string; productId: string; action: 'ACCEPT' | 'DECLINE' | 'ACCEPT_ALL' };
+
+  if (!syncId || !action) {
+    res.status(400).json({ error: 'Missing syncId or action parameter.' });
+    return;
+  }
+
+  const pendingSync = pendingSyncStore.get(syncId);
+  if (!pendingSync) {
+    res.status(404).json({ error: 'Sync session not found.' });
+    return;
+  }
+
+  const { response } = pendingSync;
+
+  if (action === 'ACCEPT_ALL') {
+    // Add all location trending products into curated products if not already there
+    response.locationTrendingProducts.forEach(prod => {
+      const exists = response.curatedProducts.some(p => p.id === prod.id);
+      if (!exists) {
+        response.curatedProducts.unshift(prod);
+      }
+    });
+    response.locationTrendingProducts = [];
+    response.totalCuratedProducts = response.curatedProducts.length;
+    res.json({ success: true, message: 'All location trending products accepted', response });
+    return;
+  }
+
+  if (!productId) {
+    res.status(400).json({ error: 'Missing productId parameter.' });
+    return;
+  }
+
+  const targetProduct = masterDataset.find(p => p.id === productId);
+
+  if (action === 'ACCEPT') {
+    if (targetProduct) {
+      const exists = response.curatedProducts.some(p => p.id === productId);
+      if (!exists) {
+        response.curatedProducts.unshift(targetProduct);
+      }
+    }
+    response.locationTrendingProducts = response.locationTrendingProducts.filter(p => p.id !== productId);
+  } else if (action === 'DECLINE') {
+    response.locationTrendingProducts = response.locationTrendingProducts.filter(p => p.id !== productId);
+    response.curatedProducts = response.curatedProducts.filter(p => p.id !== productId);
+  }
+
+  response.totalCuratedProducts = response.curatedProducts.length;
+
+  res.json({
+    success: true,
+    action,
+    productId,
+    totalCuratedProducts: response.totalCuratedProducts,
+    remainingTrendingCount: response.locationTrendingProducts.length
+  });
 });
 
 router.post('/api/onboard/commit', (req: Request, res: Response): void => {

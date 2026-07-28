@@ -23,31 +23,6 @@ import {
   Check
 } from 'lucide-react-native';
 
-interface ShopRecord {
-  shopId: string;
-  syncId: string;
-  managerName: string;
-  shopName: string;
-  mobileNumber: string;
-  shopType: 'small' | 'medium' | 'large';
-  latitude: number;
-  longitude: number;
-  fullAddress: string;
-  totalCuratedProducts: number;
-  verificationStatus: 'SOFT_LAUNCH' | 'VERIFIED' | 'SUSPENDED' | 'REJECTED';
-  deliveryRadiusKm: number;
-  dailyOrderCap: number | null;
-  isBadgeVerified: boolean;
-  adminReviewNotes: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-interface SoftLaunchStatusProps {
-  shopRecord: ShopRecord;
-  onReset: () => void;
-}
-
 const COLORS = {
   background: '#0A0A0F',
   accentPrimary: '#6C5CE7',
@@ -61,7 +36,7 @@ const COLORS = {
   error: '#FF5252',
 };
 
-const formatDate = (dateString: string) => {
+const formatDate = (dateString) => {
   try {
     const date = new Date(dateString);
     return date.toLocaleDateString('en-IN', {
@@ -76,17 +51,14 @@ const formatDate = (dateString: string) => {
   }
 };
 
-const formatPhone = (phone: string) => {
-  if (phone.length === 10) {
+const formatPhone = (phone) => {
+  if (phone && phone.length === 10) {
     return `+91 ${phone.slice(0, 5)} ${phone.slice(5)}`;
   }
   return phone;
 };
 
-export const SoftLaunchStatus: React.FC<SoftLaunchStatusProps> = ({
-  shopRecord,
-  onReset,
-}) => {
+export default function SoftLaunchStatus({ shopRecord, onReset }) {
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
@@ -248,7 +220,7 @@ export const SoftLaunchStatus: React.FC<SoftLaunchStatusProps> = ({
       </ScrollView>
     </SafeAreaView>
   );
-};
+}
 
 const styles = StyleSheet.create({
   safeArea: {
@@ -302,7 +274,7 @@ const styles = StyleSheet.create({
     height: 12,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 8,
+    marginRight: 6,
   },
   pulseOuter: {
     position: 'absolute',
@@ -319,9 +291,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.success,
   },
   liveText: {
-    color: COLORS.success,
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '800',
+    color: COLORS.success,
     letterSpacing: 1,
   },
   card: {
@@ -336,15 +308,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 16,
-    paddingBottom: 16,
+    paddingBottom: 12,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
   cardTitleWarning: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     color: COLORS.warning,
-    marginLeft: 12,
+    marginLeft: 10,
   },
   restrictionRow: {
     flexDirection: 'row',
@@ -357,46 +329,51 @@ const styles = StyleSheet.create({
   restrictionIconContainer: {
     width: 36,
     height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(30, 30, 46, 0.8)',
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 16,
+    marginRight: 14,
   },
   restrictionTextContainer: {
     flex: 1,
   },
   restrictionLabel: {
-    fontSize: 13,
+    fontSize: 12,
     color: COLORS.textSecondary,
     marginBottom: 2,
   },
   restrictionValue: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
     color: COLORS.textPrimary,
   },
   timelineContainer: {
-    marginBottom: 32,
-    paddingHorizontal: 8,
+    backgroundColor: COLORS.cardBackground,
+    borderRadius: 16,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginBottom: 24,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     color: COLORS.textPrimary,
     marginBottom: 20,
   },
   timelineItem: {
     flexDirection: 'row',
-    minHeight: 70,
+    position: 'relative',
+    paddingBottom: 24,
   },
   lastTimelineItem: {
-    minHeight: 0,
+    paddingBottom: 0,
   },
   timelineIconContainer: {
-    width: 24,
     alignItems: 'center',
     marginRight: 16,
+    width: 24,
   },
   iconCircleSuccess: {
     width: 24,
@@ -420,7 +397,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: COLORS.background,
+    backgroundColor: COLORS.cardBackground,
     borderWidth: 2,
     borderColor: COLORS.textSecondary,
     justifyContent: 'center',
@@ -428,110 +405,112 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   timelineLineCompleted: {
+    position: 'absolute',
+    top: 24,
+    bottom: 0,
     width: 2,
-    flex: 1,
     backgroundColor: COLORS.success,
-    marginTop: -12,
-    marginBottom: -12,
     zIndex: 1,
   },
   timelineLinePending: {
+    position: 'absolute',
+    top: 24,
+    bottom: 0,
     width: 2,
-    flex: 1,
     backgroundColor: COLORS.border,
-    marginTop: -12,
-    marginBottom: -12,
     zIndex: 1,
   },
   timelineContent: {
     flex: 1,
-    paddingBottom: 24,
-    paddingTop: 2,
+    justifyContent: 'center',
   },
   timelineTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
     color: COLORS.textPrimary,
-    marginBottom: 4,
+    marginBottom: 2,
   },
   timelineTitleActive: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '700',
     color: COLORS.warning,
-    marginBottom: 4,
+    marginBottom: 2,
   },
   timelineTitlePending: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '500',
     color: COLORS.textSecondary,
-    marginBottom: 4,
+    marginBottom: 2,
   },
   timelineDescription: {
     fontSize: 13,
     color: COLORS.textSecondary,
-    lineHeight: 18,
   },
   shopNameLarge: {
     fontSize: 22,
-    fontWeight: '700',
+    fontWeight: '800',
     color: COLORS.textPrimary,
     marginBottom: 12,
   },
   badgeContainer: {
     flexDirection: 'row',
+    alignItems: 'center',
     marginBottom: 20,
     gap: 8,
   },
   shopTypeBadge: {
-    backgroundColor: 'rgba(108, 92, 231, 0.2)',
+    backgroundColor: 'rgba(108, 92, 231, 0.15)',
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(108, 92, 231, 0.4)',
+    borderColor: 'rgba(108, 92, 231, 0.3)',
   },
   shopTypeBadgeText: {
-    color: COLORS.accentPrimary,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
+    color: COLORS.accentPrimary,
+    letterSpacing: 0.5,
   },
   verifiedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 230, 118, 0.1)',
-    paddingHorizontal: 8,
+    backgroundColor: 'rgba(0, 230, 118, 0.15)',
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: 'rgba(0, 230, 118, 0.3)',
     gap: 4,
   },
   verifiedBadgeText: {
-    color: COLORS.success,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
+    color: COLORS.success,
+    letterSpacing: 0.5,
   },
   detailRow: {
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 12,
-    gap: 12,
-  },
-  detailRowAddress: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginBottom: 12,
-    gap: 12,
   },
   detailText: {
     fontSize: 14,
     color: COLORS.textPrimary,
+    marginLeft: 12,
+    fontWeight: '500',
+  },
+  detailRowAddress: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 16,
   },
   detailTextAddress: {
     fontSize: 14,
-    color: COLORS.textPrimary,
-    lineHeight: 20,
+    color: COLORS.textSecondary,
+    marginLeft: 12,
     flex: 1,
+    lineHeight: 20,
   },
   divider: {
     height: 1,
@@ -548,36 +527,38 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.textSecondary,
   },
-  metaValue: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
-  },
   syncIdText: {
     fontSize: 12,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
     color: COLORS.accentSecondary,
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-    fontWeight: '600',
+  },
+  metaValue: {
+    fontSize: 12,
+    color: COLORS.textPrimary,
+    fontWeight: '500',
   },
   primaryButton: {
     backgroundColor: COLORS.accentPrimary,
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
     paddingVertical: 16,
-    borderRadius: 12,
-    marginTop: 8,
+    borderRadius: 14,
+    shadowColor: COLORS.accentPrimary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
   },
   buttonIcon: {
     marginRight: 8,
   },
   primaryButtonText: {
-    color: COLORS.textPrimary,
     fontSize: 16,
     fontWeight: '700',
+    color: COLORS.textPrimary,
   },
   bottomSpacer: {
     height: 40,
-  }
+  },
 });
-
-export default SoftLaunchStatus;

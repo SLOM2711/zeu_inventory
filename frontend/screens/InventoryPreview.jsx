@@ -26,77 +26,13 @@ import {
   TrendingUp,
   Sparkles,
   Milk,
-  Apple
+  Apple,
+  Plus,
+  X,
+  Flame,
+  Sun,
+  ThumbsUp
 } from 'lucide-react-native';
-
-export interface ShopProfileData {
-  managerName: string;
-  shopName: string;
-  mobileNumber: string;
-  shopType: 'small' | 'medium' | 'large';
-  latitude: number;
-  longitude: number;
-  fullAddress: string;
-}
-
-export interface GeoDemographics {
-  areaType: 'residential' | 'commercial' | 'mixed' | 'industrial';
-  populationDensity: 'low' | 'medium' | 'high';
-  nearbySchools: boolean;
-  nearbyColleges: boolean;
-  nearbyOffices: boolean;
-  nearbyHospitals: boolean;
-  incomeLevel: 'low' | 'middle' | 'upper-middle' | 'high';
-  footfallEstimate: number;
-}
-
-export interface Product {
-  id: string;
-  name: string;
-  category: string;
-  subCategory: string;
-  brand: string;
-  mrp: number;
-  weight: string;
-  unit: string;
-  demandScore: number;
-  tags: string[];
-}
-
-export interface CuratedInventoryResponse {
-  syncId: string;
-  generatedAt: string;
-  enrichedDemographics: GeoDemographics;
-  totalMasterProducts: number;
-  totalCuratedProducts: number;
-  curatedProducts: Product[];
-}
-
-export interface ShopRecord {
-  shopId: string;
-  syncId: string;
-  managerName: string;
-  shopName: string;
-  mobileNumber: string;
-  shopType: 'small' | 'medium' | 'large';
-  latitude: number;
-  longitude: number;
-  fullAddress: string;
-  totalCuratedProducts: number;
-  verificationStatus: 'SOFT_LAUNCH' | 'VERIFIED' | 'SUSPENDED' | 'REJECTED';
-  deliveryRadiusKm: number;
-  dailyOrderCap: number | null;
-  isBadgeVerified: boolean;
-  adminReviewNotes: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-interface InventoryPreviewProps {
-  shopData: ShopProfileData;
-  onConfirm: (shopRecord: ShopRecord) => void;
-  onBack: () => void;
-}
 
 const LOADING_MESSAGES = [
   "🔍 Analyzing neighborhood demand patterns...",
@@ -108,26 +44,30 @@ const LOADING_MESSAGES = [
   "🚀 Almost there! Finalizing your inventory..."
 ];
 
-const getCategoryIcon = (category: string, size: number, color: string) => {
-  const cat = category.toLowerCase();
+const getCategoryIcon = (category, size, color) => {
+  const cat = (category || '').toLowerCase();
   if (cat.includes('beverage') || cat.includes('drink')) return <Coffee size={size} color={color} />;
   if (cat.includes('dairy') || cat.includes('milk')) return <Milk size={size} color={color} />;
   if (cat.includes('fruit') || cat.includes('veg')) return <Apple size={size} color={color} />;
   return <Package size={size} color={color} />;
 };
 
-export default function InventoryPreview({ shopData, onConfirm, onBack }: InventoryPreviewProps) {
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<CuratedInventoryResponse | null>(null);
+export default function InventoryPreview({ shopData, onConfirm, onBack }) {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [data, setData] = useState(null);
   
+  const [trendingProducts, setTrendingProducts] = useState([]);
+  const [respondingProductId, setRespondingProductId] = useState(null);
+  const [actionSuccessMessage, setActionSuccessMessage] = useState(null);
+
   const [loadingMessageIndex, setLoadingMessageIndex] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
-  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
+  const [expandedCategories, setExpandedCategories] = useState(new Set());
   const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
-    let messageInterval: NodeJS.Timeout;
+    let messageInterval;
     if (loading) {
       messageInterval = setInterval(() => {
         setLoadingMessageIndex(prev => (prev + 1) % LOADING_MESSAGES.length);
@@ -160,7 +100,7 @@ export default function InventoryPreview({ shopData, onConfirm, onBack }: Invent
         throw new Error(`Failed to fetch inventory: ${response.status}`);
       }
       
-      const result: CuratedInventoryResponse = await response.json();
+      const result = await response.json();
       
       const elapsedTime = Date.now() - startTime;
       if (elapsedTime < 3000) {
@@ -168,8 +108,9 @@ export default function InventoryPreview({ shopData, onConfirm, onBack }: Invent
       }
       
       setData(result);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Something went wrong while connecting to the server.' || 'Something went wrong while connecting to the server.');
+      setTrendingProducts(result.locationTrendingProducts || []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong while connecting to the server.');
     } finally {
       setLoading(false);
     }
@@ -179,7 +120,84 @@ export default function InventoryPreview({ shopData, onConfirm, onBack }: Invent
     fetchInventory();
   }, []);
 
-  const toggleCategory = (category: string) => {
+  const handleRecommendationAction = async (product, action) => {
+    if (!data) return;
+    setRespondingProductId(product.id);
+
+    // Optimistic UI update
+    setTrendingProducts(prev => prev.filter(p => p.id !== product.id));
+
+    if (action === 'ACCEPT') {
+      setData(prev => {
+        if (!prev) return prev;
+        const exists = prev.curatedProducts.some(p => p.id === product.id);
+        const newCurated = exists ? prev.curatedProducts : [product, ...prev.curatedProducts];
+        return {
+          ...prev,
+          curatedProducts: newCurated,
+          totalCuratedProducts: newCurated.length
+        };
+      });
+      setActionSuccessMessage(`Added "${product.name}" to inventory!`);
+    } else {
+      setActionSuccessMessage(`Skipped "${product.name}".`);
+    }
+
+    setTimeout(() => setActionSuccessMessage(null), 2500);
+
+    try {
+      const apiUrl = Platform.OS === 'android'
+        ? 'http://10.0.2.2:3000/api/inventory/recommendations/respond'
+        : 'http://localhost:3000/api/inventory/recommendations/respond';
+
+      await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ syncId: data.syncId, productId: product.id, action })
+      });
+    } catch (err) {
+      console.error('Failed to record recommendation response:', err);
+    } finally {
+      setRespondingProductId(null);
+    }
+  };
+
+  const handleAcceptAllRecommendations = async () => {
+    if (!data || trendingProducts.length === 0) return;
+    const currentTrending = [...trendingProducts];
+    setTrendingProducts([]);
+
+    setData(prev => {
+      if (!prev) return prev;
+      const existingIds = new Set(prev.curatedProducts.map(p => p.id));
+      const toAdd = currentTrending.filter(p => !existingIds.has(p.id));
+      const newCurated = [...toAdd, ...prev.curatedProducts];
+      return {
+        ...prev,
+        curatedProducts: newCurated,
+        totalCuratedProducts: newCurated.length
+      };
+    });
+
+    setActionSuccessMessage(`Accepted all ${currentTrending.length} trending items!`);
+    setTimeout(() => setActionSuccessMessage(null), 3000);
+
+    try {
+      const apiUrl = Platform.OS === 'android'
+        ? 'http://10.0.2.2:3000/api/inventory/recommendations/respond'
+        : 'http://localhost:3000/api/inventory/recommendations/respond';
+
+      await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ syncId: data.syncId, action: 'ACCEPT_ALL' })
+      });
+    } catch (err) {
+      console.error('Failed to sync accept all:', err);
+    }
+  };
+
+  const toggleCategory = (category) => {
     const nextSet = new Set(expandedCategories);
     if (nextSet.has(category)) {
       nextSet.delete(category);
@@ -207,9 +225,9 @@ export default function InventoryPreview({ shopData, onConfirm, onBack }: Invent
         throw new Error(`Commit failed: ${response.status}`);
       }
 
-      const result: { success: boolean; shop: ShopRecord; message: string } = await response.json();
+      const result = await response.json();
       onConfirm(result.shop);
-    } catch (err: unknown) {
+    } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to commit inventory. Please try again.');
       setConfirming(false);
     }
@@ -229,7 +247,7 @@ export default function InventoryPreview({ shopData, onConfirm, onBack }: Invent
       }
       acc[product.category].push(product);
       return acc;
-    }, {} as Record<string, Product[]>);
+    }, {});
   }, [data, searchQuery]);
 
   if (loading) {
@@ -334,6 +352,85 @@ export default function InventoryPreview({ shopData, onConfirm, onBack }: Invent
             <Text style={styles.statLabel}>Match Rate</Text>
           </View>
         </View>
+
+        {/* Location Trending Products Section */}
+        {trendingProducts.length > 0 && (
+          <View style={styles.trendingSection}>
+            <View style={styles.trendingHeader}>
+              <View style={styles.trendingTitleRow}>
+                <Flame color="#FF5252" size={20} style={{ marginRight: 8 }} />
+                <Text style={styles.trendingSectionTitle}>
+                  Trending in {data.detectedCity || 'Delhi'}
+                </Text>
+              </View>
+              <TouchableOpacity 
+                style={styles.acceptAllBtn} 
+                onPress={handleAcceptAllRecommendations}
+                activeOpacity={0.7}
+              >
+                <Sparkles color="#FFD700" size={13} style={{ marginRight: 4 }} />
+                <Text style={styles.acceptAllBtnText}>Accept All ({trendingProducts.length})</Text>
+              </TouchableOpacity>
+            </View>
+
+            {data.weatherContext ? (
+              <View style={styles.weatherBanner}>
+                <Sun color="#FFD700" size={13} style={{ marginRight: 6 }} />
+                <Text style={styles.weatherBannerText}>{data.weatherContext}</Text>
+              </View>
+            ) : null}
+
+            {actionSuccessMessage ? (
+              <View style={styles.toastBanner}>
+                <CheckCircle color="#00E676" size={14} style={{ marginRight: 6 }} />
+                <Text style={styles.toastText}>{actionSuccessMessage}</Text>
+              </View>
+            ) : null}
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.trendingScrollContainer}>
+              {trendingProducts.map((prod) => (
+                <View key={prod.id} style={styles.trendingCard}>
+                  <View style={styles.trendingCardHeader}>
+                    <Text style={styles.trendingCategoryPill}>{prod.category.split('&')[0].trim()}</Text>
+                    <Text style={styles.trendingMrp}>₹{prod.mrp}</Text>
+                  </View>
+                  
+                  <Text style={styles.trendingProdName} numberOfLines={2}>{prod.name}</Text>
+                  <Text style={styles.trendingProdBrand}>{prod.brand} • {prod.weight} {prod.unit}</Text>
+
+                  {prod.cityPopularity ? (
+                    <View style={styles.cityBadgePill}>
+                      <ThumbsUp color="#00D2FF" size={10} style={{ marginRight: 4 }} />
+                      <Text style={styles.cityBadgeText} numberOfLines={1}>{prod.cityPopularity}</Text>
+                    </View>
+                  ) : null}
+
+                  <View style={styles.trendingCardActions}>
+                    <TouchableOpacity 
+                      style={styles.declineBtn} 
+                      onPress={() => handleRecommendationAction(prod, 'DECLINE')}
+                      disabled={respondingProductId === prod.id}
+                      activeOpacity={0.7}
+                    >
+                      <X color="#FF5252" size={14} style={{ marginRight: 3 }} />
+                      <Text style={styles.declineBtnText}>Skip</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity 
+                      style={styles.acceptBtn} 
+                      onPress={() => handleRecommendationAction(prod, 'ACCEPT')}
+                      disabled={respondingProductId === prod.id}
+                      activeOpacity={0.7}
+                    >
+                      <Plus color="#0A0A0F" size={14} style={{ marginRight: 3 }} />
+                      <Text style={styles.acceptBtnText}>Accept</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        )}
 
         <View style={styles.divider} />
 
@@ -449,10 +546,35 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   zeuBrand: {
-    fontSize: 28,
-    fontWeight: 'bold',
     color: '#6C5CE7',
-    letterSpacing: 2,
+    fontSize: 32,
+    fontWeight: 'bold',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  spinner: {
+    marginBottom: 24,
+  },
+  loadingMessage: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  progressAnimation: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  progressDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#00D2FF',
   },
   topNav: {
     flexDirection: 'row',
@@ -465,71 +587,10 @@ const styles = StyleSheet.create({
   },
   iconButton: {
     padding: 8,
-    marginLeft: -8,
   },
   navTitle: {
     color: '#FFFFFF',
     fontSize: 18,
-    fontWeight: '600',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 32,
-  },
-  spinner: {
-    marginBottom: 32,
-    transform: [{ scale: 1.5 }],
-  },
-  loadingMessage: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    textAlign: 'center',
-    fontWeight: '500',
-    marginBottom: 24,
-    lineHeight: 26,
-  },
-  progressAnimation: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  progressDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#00D2FF',
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 32,
-  },
-  errorTitle: {
-    color: '#FFFFFF',
-    fontSize: 22,
-    fontWeight: 'bold',
-    marginBottom: 12,
-  },
-  errorText: {
-    color: '#8B8BA3',
-    fontSize: 16,
-    textAlign: 'center',
-    marginBottom: 32,
-    lineHeight: 24,
-  },
-  retryButton: {
-    backgroundColor: '#FF5252',
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderRadius: 12,
-  },
-  retryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
     fontWeight: 'bold',
   },
   content: {
@@ -540,15 +601,14 @@ const styles = StyleSheet.create({
   },
   successHeader: {
     alignItems: 'center',
-    marginTop: 16,
-    marginBottom: 24,
+    marginBottom: 20,
   },
   successTitle: {
     color: '#FFFFFF',
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: 'bold',
-    marginTop: 16,
-    marginBottom: 8,
+    marginTop: 12,
+    marginBottom: 6,
     textAlign: 'center',
   },
   metaRow: {
@@ -560,20 +620,52 @@ const styles = StyleSheet.create({
     color: '#8B8BA3',
     fontSize: 12,
   },
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  errorTitle: {
+    color: '#FFFFFF',
+    fontSize: 20,
+    fontWeight: 'bold',
+    marginBottom: 8,
+  },
+  errorText: {
+    color: '#8B8BA3',
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  retryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#6C5CE7',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
   pillsContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'center',
     gap: 8,
-    marginBottom: 24,
+    marginBottom: 20,
   },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1E1E2E',
+    backgroundColor: '#14141F',
+    borderWidth: 1,
+    borderColor: '#1E1E2E',
+    borderRadius: 20,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 16,
   },
   pillText: {
     color: '#FFFFFF',
@@ -608,6 +700,169 @@ const styles = StyleSheet.create({
     color: '#8B8BA3',
     fontSize: 11,
     fontWeight: '500',
+  },
+  trendingSection: {
+    marginBottom: 24,
+    backgroundColor: '#12121D',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#2A1F3D',
+  },
+  trendingHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  trendingTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  trendingSectionTitle: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  acceptAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#261F42',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#4A3B78',
+  },
+  acceptAllBtnText: {
+    color: '#FFD700',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  weatherBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1E1B10',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#3D3512',
+    marginBottom: 12,
+  },
+  weatherBannerText: {
+    color: '#FFD700',
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  toastBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0A291C',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#135438',
+    marginBottom: 12,
+  },
+  toastText: {
+    color: '#00E676',
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  trendingScrollContainer: {
+    gap: 12,
+    paddingRight: 16,
+  },
+  trendingCard: {
+    width: 200,
+    backgroundColor: '#1A1A28',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#2A2A3E',
+    justifyContent: 'space-between',
+  },
+  trendingCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  trendingCategoryPill: {
+    color: '#8B8BA3',
+    fontSize: 10,
+    fontWeight: 'bold',
+    textTransform: 'uppercase',
+  },
+  trendingMrp: {
+    color: '#00E676',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  trendingProdName: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 4,
+    height: 34,
+  },
+  trendingProdBrand: {
+    color: '#8B8BA3',
+    fontSize: 11,
+    marginBottom: 8,
+  },
+  cityBadgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0F2634',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#184763',
+  },
+  cityBadgeText: {
+    color: '#00D2FF',
+    fontSize: 10,
+    fontWeight: '500',
+    flex: 1,
+  },
+  trendingCardActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  declineBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#26141D',
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#4D1D2C',
+  },
+  declineBtnText: {
+    color: '#FF5252',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  acceptBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#00E676',
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  acceptBtnText: {
+    color: '#0A0A0F',
+    fontSize: 12,
+    fontWeight: 'bold',
   },
   divider: {
     height: 1,

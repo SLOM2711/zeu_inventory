@@ -25,29 +25,7 @@ import {
   Search
 } from 'lucide-react-native';
 
-export interface ShopProfileData {
-  managerName: string;
-  shopName: string;
-  mobileNumber: string;
-  shopType: 'small' | 'medium' | 'large';
-  latitude: number;
-  longitude: number;
-  fullAddress: string;
-}
-
-interface ShopProfileFormProps {
-  onSubmit: (data: ShopProfileData) => void;
-}
-
-type ShopType = 'small' | 'medium' | 'large';
-
-interface City {
-  name: string;
-  latitude: number;
-  longitude: number;
-}
-
-const CITIES: City[] = [
+const CITIES = [
   { name: 'Borivali West', latitude: 19.2300, longitude: 72.8500 },
   { name: 'Borivali East', latitude: 19.2315, longitude: 72.8630 },
   { name: 'IC Colony, Borivali', latitude: 19.2450, longitude: 72.8480 },
@@ -60,33 +38,33 @@ const CITIES: City[] = [
   { name: 'Bangalore', latitude: 12.9716, longitude: 77.5946 },
 ];
 
-export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
+export default function ShopProfileForm({ onSubmit }) {
   // State
   const [managerName, setManagerName] = useState('');
   const [shopName, setShopName] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
-  const [shopType, setShopType] = useState<ShopType | null>(null);
-  const [latitude, setLatitude] = useState<number | null>(null);
-  const [longitude, setLongitude] = useState<number | null>(null);
+  const [shopType, setShopType] = useState(null);
+  const [latitude, setLatitude] = useState(null);
+  const [longitude, setLongitude] = useState(null);
   const [fullAddress, setFullAddress] = useState('');
-  const [locationName, setLocationName] = useState<string>('');
+  const [locationName, setLocationName] = useState('');
 
   // Location search state
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<Array<{ display_name: string; lat: string; lon: string }>>([]);
+  const [searchResults, setSearchResults] = useState([]);
   const [isSearchingLocation, setIsSearchingLocation] = useState(false);
 
   const [isFetchingLocation, setIsFetchingLocation] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Focus states
-  const [focusedField, setFocusedField] = useState<string | null>(null);
+  const [focusedField, setFocusedField] = useState(null);
 
   // Error states
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState({});
 
   const validate = () => {
-    const newErrors: Record<string, string> = {};
+    const newErrors = {};
 
     if (!managerName.trim()) {
       newErrors.managerName = 'Manager/Owner name is required';
@@ -119,9 +97,7 @@ export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
     return Object.keys(newErrors).length === 0;
   };
 
-  // Helper function to resolve precise Borivali & Mumbai locality names
-  const resolvePreciseLocality = (lat: number, lng: number, rawArea: string, rawAddress: any): string => {
-    // If coordinates fall in Borivali region (Lat 19.215 - 19.248, Lng 72.830 - 72.875)
+  const resolvePreciseLocality = (lat, lng, rawArea, rawAddress) => {
     if (lat >= 19.215 && lat <= 19.248 && lng >= 72.830 && lng <= 72.875) {
       if (lng <= 72.858) {
         if (lat >= 19.238) {
@@ -150,7 +126,7 @@ export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
     return cleaned ? `Borivali / ${cleaned}` : 'Borivali West';
   };
 
-  const handleSearchLocation = async (query: string) => {
+  const handleSearchLocation = async (query) => {
     if (!query.trim()) {
       setSearchResults([]);
       return;
@@ -169,7 +145,7 @@ export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
     }
   };
 
-  const handleSelectSearchResult = (item: { display_name: string; lat: string; lon: string }) => {
+  const handleSelectSearchResult = (item) => {
     const lat = parseFloat(parseFloat(item.lat).toFixed(6));
     const lng = parseFloat(parseFloat(item.lon).toFixed(6));
     setLatitude(lat);
@@ -189,7 +165,6 @@ export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         async (position) => {
-          // Full 6-digit sub-meter precision
           const lat = parseFloat(position.coords.latitude.toFixed(6));
           const lng = parseFloat(position.coords.longitude.toFixed(6));
           setLatitude(lat);
@@ -204,7 +179,7 @@ export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
             if (res1.ok) {
               const data = await res1.json();
               rawAddressObj = data.address || {};
-              rawArea = (rawAddressObj as any).suburb || (rawAddressObj as any).neighbourhood || (rawAddressObj as any).city_district || '';
+              rawArea = rawAddressObj.suburb || rawAddressObj.neighbourhood || rawAddressObj.city_district || '';
               fullAddr = data.display_name;
             }
 
@@ -225,8 +200,7 @@ export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
             setIsFetchingLocation(false);
           }
         },
-        async (err) => {
-          // Network IP Fallback
+        async () => {
           try {
             const ipRes = await fetch('https://ipapi.co/json/');
             if (ipRes.ok) {
@@ -243,7 +217,6 @@ export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
             }
           } catch {}
 
-          // Default to Borivali West
           setLatitude(19.2307);
           setLongitude(72.8567);
           setLocationName('Auto-Detected: Borivali West');
@@ -261,12 +234,11 @@ export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
     }
   };
 
-  // Auto-detect location seamlessly on component mount
   useEffect(() => {
     handleFetchLiveGPS();
   }, []);
 
-  const handleCitySelect = (city: City) => {
+  const handleCitySelect = (city) => {
     setLatitude(city.latitude);
     setLongitude(city.longitude);
     setLocationName(city.name);
@@ -276,16 +248,15 @@ export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
   const handleSubmit = () => {
     if (validate()) {
       setIsSubmitting(true);
-      // Simulate API call
       setTimeout(() => {
         setIsSubmitting(false);
         onSubmit({
           managerName,
           shopName,
           mobileNumber,
-          shopType: shopType as ShopType,
-          latitude: latitude as number,
-          longitude: longitude as number,
+          shopType,
+          latitude,
+          longitude,
           fullAddress,
         });
       }, 1000);
@@ -304,7 +275,6 @@ export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        {/* Header */}
         <View style={styles.header}>
           <Text style={styles.logoText}>Zeu<Text style={styles.logoDot}>.</Text></Text>
           <Text style={styles.subtitle}>Smart Inventory Onboarding</Text>
@@ -316,10 +286,7 @@ export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
           <Text style={styles.stepText}>Step 1 of 2</Text>
         </View>
 
-        {/* Form Fields */}
         <View style={styles.formSection}>
-          
-          {/* Manager Name */}
           <View style={styles.fieldContainer}>
             <Text style={styles.label}>Manager / Owner Name *</Text>
             <View style={[
@@ -341,7 +308,6 @@ export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
             {errors.managerName && <Text style={styles.errorText}>{errors.managerName}</Text>}
           </View>
 
-          {/* Shop Name */}
           <View style={styles.fieldContainer}>
             <Text style={styles.label}>Shop Name *</Text>
             <View style={[
@@ -363,7 +329,6 @@ export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
             {errors.shopName && <Text style={styles.errorText}>{errors.shopName}</Text>}
           </View>
 
-          {/* Mobile Number */}
           <View style={styles.fieldContainer}>
             <Text style={styles.label}>Mobile Number *</Text>
             <View style={[
@@ -388,7 +353,6 @@ export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
             {errors.mobileNumber && <Text style={styles.errorText}>{errors.mobileNumber}</Text>}
           </View>
 
-          {/* Shop Type */}
           <View style={styles.fieldContainer}>
             <Text style={styles.label}>Shop Type *</Text>
             <View style={styles.shopTypeContainer}>
@@ -434,7 +398,6 @@ export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
             {errors.shopType && <Text style={styles.errorText}>{errors.shopType}</Text>}
           </View>
 
-          {/* GPS Location */}
           <View style={styles.fieldContainer}>
             <Text style={styles.label}>GPS Location (Select Area or Enter Coordinates) *</Text>
             
@@ -448,202 +411,143 @@ export default function ShopProfileForm({ onSubmit }: ShopProfileFormProps) {
               ) : (
                 <>
                   <Navigation color="#00D2FF" size={20} />
-                  <Text style={styles.gpsButtonText}>Fetch My Live GPS</Text>
+                  <Text style={styles.gpsButtonText}>Auto-Detect Live GPS Location</Text>
                 </>
               )}
             </TouchableOpacity>
 
-            {/* Search Any Location / Landmark */}
-            <View style={{ marginBottom: 12 }}>
-              <Text style={{ color: '#8B8BA3', fontSize: 12, marginBottom: 4 }}>Search Location / Landmark (e.g. IC Colony, Borivali West):</Text>
-              <View style={[styles.inputWrapper, { height: 48 }]}>
-                <Search color="#8B8BA3" size={18} style={styles.inputIcon} />
+            <View style={styles.searchLocationContainer}>
+              <View style={styles.searchLocationInputWrapper}>
+                <Search color="#8B8BA3" size={18} style={{ marginRight: 8 }} />
                 <TextInput
-                  style={styles.input}
-                  placeholder="Type area, landmark or street (e.g., Borivali West)..."
+                  style={styles.searchLocationInput}
+                  placeholder="Search specific locality or area..."
                   placeholderTextColor="#8B8BA3"
                   value={searchQuery}
-                  onChangeText={(val) => {
-                    setSearchQuery(val);
-                    handleSearchLocation(val);
+                  onChangeText={(q) => {
+                    setSearchQuery(q);
+                    handleSearchLocation(q);
                   }}
                 />
-                {isSearchingLocation && <ActivityIndicator size="small" color="#00D2FF" />}
               </View>
 
-              {/* Search Suggestions Dropdown */}
+              {isSearchingLocation && (
+                <ActivityIndicator size="small" color="#00D2FF" style={{ marginVertical: 8 }} />
+              )}
+
               {searchResults.length > 0 && (
-                <View style={{
-                  backgroundColor: '#1A1A28',
-                  borderRadius: 10,
-                  borderWidth: 1,
-                  borderColor: '#6C5CE7',
-                  marginTop: 4,
-                  overflow: 'hidden'
-                }}>
-                  {searchResults.map((item, index) => (
+                <View style={styles.searchResultsDropdown}>
+                  {searchResults.map((item, idx) => (
                     <TouchableOpacity
-                      key={index}
-                      style={{
-                        padding: 12,
-                        borderBottomWidth: index < searchResults.length - 1 ? 1 : 0,
-                        borderBottomColor: '#28283D'
-                      }}
+                      key={idx}
+                      style={styles.searchResultItem}
                       onPress={() => handleSelectSearchResult(item)}
                     >
-                      <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '500' }}>
-                        {item.display_name}
-                      </Text>
-                      <Text style={{ color: '#00D2FF', fontSize: 11, marginTop: 2 }}>
-                        Lat: {parseFloat(item.lat).toFixed(6)}, Lng: {parseFloat(item.lon).toFixed(6)}
-                      </Text>
+                      <MapPin color="#00D2FF" size={16} style={{ marginRight: 8 }} />
+                      <Text style={styles.searchResultText} numberOfLines={2}>{item.display_name}</Text>
                     </TouchableOpacity>
                   ))}
                 </View>
               )}
             </View>
 
-            <Text style={{ color: '#8B8BA3', fontSize: 12, marginBottom: 4 }}>Quick Location Presets:</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.citiesScroll}>
-              {CITIES.map((city, index) => (
-                <TouchableOpacity 
-                  key={index}
+            <Text style={styles.citySelectorTitle}>Quick Select Popular Area:</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.cityChipsContainer}>
+              {CITIES.map((c) => (
+                <TouchableOpacity
+                  key={c.name}
                   style={[
-                    styles.cityPill,
-                    locationName === city.name && styles.cityPillActive
+                    styles.cityChip,
+                    locationName === c.name && styles.cityChipActive
                   ]}
-                  onPress={() => handleCitySelect(city)}
+                  onPress={() => handleCitySelect(c)}
                 >
-                  <Text style={[
-                    styles.cityPillText,
-                    locationName === city.name && styles.cityPillTextActive
-                  ]}>{city.name}</Text>
+                  <MapPin color={locationName === c.name ? '#00D2FF' : '#8B8BA3'} size={14} style={{ marginRight: 4 }} />
+                  <Text style={[styles.cityChipText, locationName === c.name && styles.cityChipTextActive]}>
+                    {c.name}
+                  </Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
 
-            {/* Manual Lat/Lng Edit Row */}
-            <View style={{ flexDirection: 'row', gap: 12, marginTop: 6, marginBottom: 6 }}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: '#8B8BA3', fontSize: 12, marginBottom: 4 }}>Latitude</Text>
-                <View style={styles.inputWrapper}>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="19.2307"
-                    placeholderTextColor="#8B8BA3"
-                    keyboardType="numeric"
-                    value={latitude !== null ? String(latitude) : ''}
-                    onChangeText={(val) => {
-                      const num = parseFloat(val);
-                      setLatitude(isNaN(num) ? null : num);
-                      setLocationName('Custom Coordinates');
-                    }}
-                  />
-                </View>
+            <View style={styles.coordInputsRow}>
+              <View style={[styles.coordInputWrapper, { marginRight: 8 }]}>
+                <Text style={styles.coordLabel}>Lat</Text>
+                <TextInput
+                  style={styles.coordInput}
+                  placeholder="19.230700"
+                  placeholderTextColor="#8B8BA3"
+                  keyboardType="numeric"
+                  value={latitude !== null ? latitude.toString() : ''}
+                  onChangeText={(val) => setLatitude(val ? parseFloat(val) : null)}
+                />
               </View>
-
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: '#8B8BA3', fontSize: 12, marginBottom: 4 }}>Longitude</Text>
-                <View style={styles.inputWrapper}>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="72.8567"
-                    placeholderTextColor="#8B8BA3"
-                    keyboardType="numeric"
-                    value={longitude !== null ? String(longitude) : ''}
-                    onChangeText={(val) => {
-                      const num = parseFloat(val);
-                      setLongitude(isNaN(num) ? null : num);
-                      setLocationName('Custom Coordinates');
-                    }}
-                  />
-                </View>
+              <View style={styles.coordInputWrapper}>
+                <Text style={styles.coordLabel}>Lng</Text>
+                <TextInput
+                  style={styles.coordInput}
+                  placeholder="72.856700"
+                  placeholderTextColor="#8B8BA3"
+                  keyboardType="numeric"
+                  value={longitude !== null ? longitude.toString() : ''}
+                  onChangeText={(val) => setLongitude(val ? parseFloat(val) : null)}
+                />
               </View>
             </View>
 
-            {latitude !== null && longitude !== null && (
-              <View style={styles.locationSuccess}>
-                <CheckCircle color="#00E676" size={16} />
-                <Text style={styles.locationSuccessText}>
-                  {locationName ? locationName : 'Location set'}: {latitude.toFixed(4)}, {longitude.toFixed(4)}
-                </Text>
+            {locationName ? (
+              <View style={styles.detectedBadge}>
+                <CheckCircle color="#00E676" size={16} style={{ marginRight: 6 }} />
+                <Text style={styles.detectedBadgeText}>{locationName}</Text>
               </View>
-            )}
-            
+            ) : null}
+
             {errors.location && <Text style={styles.errorText}>{errors.location}</Text>}
           </View>
 
-          {/* Full Address */}
           <View style={styles.fieldContainer}>
-            <Text style={styles.label}>Full Address & Landmark *</Text>
+            <Text style={styles.label}>Full Address *</Text>
             <View style={[
               styles.inputWrapper,
               styles.textAreaWrapper,
               focusedField === 'fullAddress' && styles.inputWrapperFocused,
               errors.fullAddress && styles.inputWrapperError
             ]}>
-              <Home color="#8B8BA3" size={20} style={styles.textAreaIcon} />
+              <Home color="#8B8BA3" size={20} style={[styles.inputIcon, { marginTop: 12 }]} />
               <TextInput
-                style={styles.textAreaInput}
-                placeholder="e.g., Shop #12, MG Road, Near City Hospital, Sector 5"
+                style={[styles.input, styles.textArea]}
+                placeholder="Shop No, Building Name, Street, Landmark, City, Pincode"
                 placeholderTextColor="#8B8BA3"
                 value={fullAddress}
                 onChangeText={setFullAddress}
                 multiline
-                numberOfLines={4}
-                textAlignVertical="top"
+                numberOfLines={3}
                 onFocus={() => setFocusedField('fullAddress')}
                 onBlur={() => setFocusedField(null)}
               />
             </View>
             {errors.fullAddress && <Text style={styles.errorText}>{errors.fullAddress}</Text>}
           </View>
+
+          <TouchableOpacity
+            style={[
+              styles.submitButton,
+              (!isFormComplete || isSubmitting) && styles.submitButtonDisabled
+            ]}
+            onPress={handleSubmit}
+            disabled={!isFormComplete || isSubmitting}
+            activeOpacity={0.8}
+          >
+            {isSubmitting ? (
+              <ActivityIndicator color="#0A0A0F" size="small" />
+            ) : (
+              <>
+                <Text style={styles.submitButtonText}>Generate Smart Inventory</Text>
+                <ArrowRight color="#0A0A0F" size={20} style={{ marginLeft: 8 }} />
+              </>
+            )}
+          </TouchableOpacity>
         </View>
-
-        {/* Summary Card */}
-        {isFormComplete && (
-          <View style={styles.summaryCard}>
-            <Text style={styles.summaryTitle}>Profile Summary</Text>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Owner:</Text>
-              <Text style={styles.summaryValue}>{managerName}</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Shop:</Text>
-              <Text style={styles.summaryValue}>{shopName} ({shopType})</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Mobile:</Text>
-              <Text style={styles.summaryValue}>+91 {mobileNumber}</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Location:</Text>
-              <Text style={styles.summaryValue}>{locationName} [{latitude?.toFixed(4)}, {longitude?.toFixed(4)}]</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Address:</Text>
-              <Text style={styles.summaryValue} numberOfLines={2}>{fullAddress}</Text>
-            </View>
-          </View>
-        )}
-
-        {/* Submit Button */}
-        <TouchableOpacity
-          style={[styles.submitButton, isSubmitting && styles.submitButtonDisabled]}
-          onPress={handleSubmit}
-          disabled={isSubmitting}
-        >
-          {isSubmitting ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <>
-              <Text style={styles.submitButtonText}>Analyze My Shop & Build Inventory</Text>
-              <ArrowRight color="#FFFFFF" size={20} />
-            </>
-          )}
-        </TouchableOpacity>
-        
-        <View style={styles.footerSpace} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -655,32 +559,31 @@ const styles = StyleSheet.create({
     backgroundColor: '#0A0A0F',
   },
   scrollContent: {
-    padding: 20,
+    padding: 24,
+    paddingBottom: 40,
   },
   header: {
     alignItems: 'center',
     marginBottom: 32,
-    marginTop: Platform.OS === 'android' ? 20 : 0,
   },
   logoText: {
-    fontSize: 36,
-    fontWeight: '900',
-    color: '#6C5CE7',
-    marginBottom: 4,
+    fontSize: 40,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+    letterSpacing: -1,
   },
   logoDot: {
     color: '#00D2FF',
   },
   subtitle: {
     fontSize: 16,
-    color: '#FFFFFF',
-    fontWeight: '500',
-    marginBottom: 20,
+    color: '#8B8BA3',
+    marginTop: 4,
   },
   progressContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 8,
+    marginTop: 20,
   },
   progressDot: {
     width: 10,
@@ -690,6 +593,9 @@ const styles = StyleSheet.create({
   },
   progressDotActive: {
     backgroundColor: '#6C5CE7',
+    width: 12,
+    height: 12,
+    borderRadius: 6,
   },
   progressLine: {
     width: 40,
@@ -700,19 +606,18 @@ const styles = StyleSheet.create({
   stepText: {
     fontSize: 12,
     color: '#8B8BA3',
+    marginTop: 8,
   },
   formSection: {
     gap: 20,
-    marginBottom: 30,
   },
   fieldContainer: {
     gap: 8,
   },
   label: {
     fontSize: 14,
-    color: '#FFFFFF',
     fontWeight: '600',
-    marginLeft: 2,
+    color: '#E2E2EC',
   },
   inputWrapper: {
     flexDirection: 'row',
@@ -722,7 +627,6 @@ const styles = StyleSheet.create({
     borderColor: '#1E1E2E',
     borderRadius: 12,
     paddingHorizontal: 16,
-    height: 56,
   },
   inputWrapperFocused: {
     borderColor: '#6C5CE7',
@@ -736,35 +640,26 @@ const styles = StyleSheet.create({
   phonePrefix: {
     color: '#FFFFFF',
     fontSize: 16,
+    fontWeight: '600',
     marginRight: 8,
-    fontWeight: '500',
   },
   input: {
     flex: 1,
     color: '#FFFFFF',
     fontSize: 16,
-    height: '100%',
+    paddingVertical: 14,
   },
   textAreaWrapper: {
-    height: 100,
     alignItems: 'flex-start',
-    paddingVertical: 12,
   },
-  textAreaIcon: {
-    marginRight: 12,
-    marginTop: 2,
-  },
-  textAreaInput: {
-    flex: 1,
-    color: '#FFFFFF',
-    fontSize: 16,
-    height: '100%',
+  textArea: {
+    height: 80,
+    textAlignVertical: 'top',
   },
   errorText: {
     color: '#FF5252',
     fontSize: 12,
-    marginLeft: 2,
-    marginTop: 2,
+    marginTop: 4,
   },
   shopTypeContainer: {
     flexDirection: 'row',
@@ -776,126 +671,166 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#1E1E2E',
     borderRadius: 12,
-    padding: 12,
+    padding: 16,
     alignItems: 'center',
     gap: 8,
   },
   shopTypeCardActive: {
     borderColor: '#00D2FF',
-    backgroundColor: 'rgba(0, 210, 255, 0.05)',
+    backgroundColor: '#0F2634',
   },
   shopTypeText: {
     color: '#8B8BA3',
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '600',
     textAlign: 'center',
   },
   shopTypeTextActive: {
-    color: '#00D2FF',
-    fontWeight: '700',
+    color: '#FFFFFF',
   },
   gpsButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#14141F',
+    backgroundColor: '#0F2634',
     borderWidth: 1,
     borderColor: '#00D2FF',
     borderRadius: 12,
-    padding: 14,
-    gap: 8,
+    paddingVertical: 14,
     marginBottom: 8,
   },
   gpsButtonText: {
     color: '#00D2FF',
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: 'bold',
+    marginLeft: 8,
   },
-  citiesScroll: {
+  searchLocationContainer: {
+    marginBottom: 12,
+  },
+  searchLocationInputWrapper: {
     flexDirection: 'row',
-    marginBottom: 8,
+    alignItems: 'center',
+    backgroundColor: '#14141F',
+    borderWidth: 1,
+    borderColor: '#1E1E2E',
+    borderRadius: 10,
+    paddingHorizontal: 12,
   },
-  cityPill: {
+  searchLocationInput: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: 14,
+    paddingVertical: 10,
+  },
+  searchResultsDropdown: {
+    backgroundColor: '#14141F',
+    borderWidth: 1,
+    borderColor: '#1E1E2E',
+    borderRadius: 10,
+    marginTop: 4,
+    maxHeight: 180,
+  },
+  searchResultItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1E1E2E',
+  },
+  searchResultText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    flex: 1,
+  },
+  citySelectorTitle: {
+    color: '#8B8BA3',
+    fontSize: 12,
+    marginBottom: 6,
+  },
+  cityChipsContainer: {
+    marginBottom: 12,
+  },
+  cityChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: '#14141F',
     borderWidth: 1,
     borderColor: '#1E1E2E',
     borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     marginRight: 8,
   },
-  cityPillActive: {
+  cityChipActive: {
     borderColor: '#00D2FF',
-    backgroundColor: 'rgba(0, 210, 255, 0.1)',
+    backgroundColor: '#0F2634',
   },
-  cityPillText: {
+  cityChipText: {
     color: '#8B8BA3',
-    fontSize: 13,
+    fontSize: 12,
   },
-  cityPillTextActive: {
-    color: '#00D2FF',
+  cityChipTextActive: {
+    color: '#FFFFFF',
     fontWeight: '600',
   },
-  locationSuccess: {
+  coordInputsRow: {
+    flexDirection: 'row',
+    marginBottom: 8,
+  },
+  coordInputWrapper: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginTop: 4,
-    marginLeft: 2,
-  },
-  locationSuccessText: {
-    color: '#00E676',
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  summaryCard: {
     backgroundColor: '#14141F',
     borderWidth: 1,
     borderColor: '#1E1E2E',
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 30,
+    borderRadius: 8,
+    paddingHorizontal: 10,
   },
-  summaryTitle: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '700',
-    marginBottom: 16,
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    marginBottom: 10,
-    alignItems: 'flex-start',
-  },
-  summaryLabel: {
-    width: 80,
+  coordLabel: {
     color: '#8B8BA3',
-    fontSize: 14,
+    fontSize: 12,
+    marginRight: 6,
+    fontWeight: 'bold',
   },
-  summaryValue: {
+  coordInput: {
     flex: 1,
     color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '500',
+    fontSize: 12,
+    paddingVertical: 8,
+  },
+  detectedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0F3824',
+    borderWidth: 1,
+    borderColor: '#00E676',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  detectedBadgeText: {
+    color: '#00E676',
+    fontSize: 12,
+    fontWeight: 'bold',
   },
   submitButton: {
-    backgroundColor: '#6C5CE7',
+    backgroundColor: '#00E676',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 18,
+    paddingVertical: 16,
     borderRadius: 16,
-    gap: 12,
+    marginTop: 12,
   },
   submitButtonDisabled: {
-    opacity: 0.7,
+    backgroundColor: '#1E1E2E',
+    opacity: 0.6,
   },
   submitButtonText: {
-    color: '#FFFFFF',
+    color: '#0A0A0F',
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: 'bold',
   },
-  footerSpace: {
-    height: 40,
-  }
 });
