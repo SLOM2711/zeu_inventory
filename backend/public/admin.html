@@ -510,49 +510,59 @@
             }
 
             shopListContainer.innerHTML = shops.map(shop => {
+                const shopId = shop.shopId || shop.id;
+                const shopName = shop.shopName || shop.name || 'Unnamed Shop';
+                const shopType = shop.shopType || shop.type || 'Standard';
+                const status = (shop.verificationStatus || shop.status || '').toUpperCase();
+                const address = shop.fullAddress || shop.address || 'N/A';
+                const lat = shop.latitude !== undefined ? shop.latitude : (shop.location?.lat || '');
+                const lng = shop.longitude !== undefined ? shop.longitude : (shop.location?.lng || '');
+                const productCount = shop.totalCuratedProducts !== undefined ? shop.totalCuratedProducts : (shop.productCount || 0);
+                const mapsUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+
                 // Determine badges and actions based on status
                 let statusBadge = '';
                 let actionsHTML = '';
-                
-                const status = (shop.status || '').toUpperCase();
 
                 if (status === 'SOFT_LAUNCH') {
                     statusBadge = `<div class="status-badge status-soft_launch">⏳ Soft-Launch</div>`;
                     actionsHTML = `
-                        <button class="btn btn-approve" onclick="reviewShop('${shop.id}', 'approve')">✅ Approve Store</button>
-                        <button class="btn btn-reject" onclick="reviewShop('${shop.id}', 'reject')">❌ Reject Store</button>
+                        <button class="btn btn-approve" onclick="reviewShop('${shopId}', 'approve')">✅ Approve Store</button>
+                        <button class="btn btn-reject" onclick="reviewShop('${shopId}', 'reject')">❌ Reject Store</button>
                     `;
                 } else if (status === 'VERIFIED') {
                     statusBadge = `<div class="status-badge status-verified">✅ Verified</div>`;
                     actionsHTML = `
-                        <button class="btn btn-suspend" onclick="reviewShop('${shop.id}', 'suspend')">⚠️ Suspend</button>
+                        <button class="btn btn-suspend" onclick="reviewShop('${shopId}', 'suspend')">⚠️ Suspend</button>
                     `;
                 } else if (status === 'SUSPENDED') {
                     statusBadge = `<div class="status-badge status-suspended">⚠️ Suspended</div>`;
                     actionsHTML = `
-                        <button class="btn btn-approve" onclick="reviewShop('${shop.id}', 'approve')">✅ Re-Approve</button>
+                        <button class="btn btn-approve" onclick="reviewShop('${shopId}', 'approve')">✅ Re-Approve</button>
                     `;
                 } else if (status === 'REJECTED') {
                     statusBadge = `<div class="status-badge status-rejected">❌ Rejected</div>`;
                     actionsHTML = `
-                        <button class="btn btn-approve" onclick="reviewShop('${shop.id}', 'approve')">✅ Re-Approve</button>
+                        <button class="btn btn-approve" onclick="reviewShop('${shopId}', 'approve')">✅ Re-Approve</button>
                     `;
                 } else {
-                    statusBadge = `<div class="status-badge">Unknown</div>`;
+                    statusBadge = `<div class="status-badge">Unknown (${status})</div>`;
+                    actionsHTML = `
+                        <button class="btn btn-approve" onclick="reviewShop('${shopId}', 'approve')">✅ Approve</button>
+                    `;
                 }
 
-                // Location URL
-                const lat = shop.location?.lat || '';
-                const lng = shop.location?.lng || '';
-                const mapsUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+                const restrictionsText = status === 'VERIFIED' 
+                    ? '5.0 km radius • Unlimited Orders' 
+                    : `${shop.deliveryRadiusKm || 1.0} km radius • Max ${shop.dailyOrderCap || 10} orders/day`;
 
                 return `
                     <div class="shop-card">
                         <div class="shop-info">
                             <div class="shop-header">
-                                <div class="shop-name">${shop.name || 'Unnamed Shop'}</div>
+                                <div class="shop-name">${shopName}</div>
                                 ${statusBadge}
-                                <div class="type-badge">${shop.type || 'Standard'}</div>
+                                <div class="type-badge">${shopType.toUpperCase()}</div>
                             </div>
                             
                             <div class="shop-details">
@@ -562,26 +572,26 @@
                                 </div>
                                 <div class="detail-item">
                                     <div class="detail-icon">📱</div>
-                                    <div><strong>Mobile:</strong> <br/> <a href="tel:${shop.mobileNumber}">${shop.mobileNumber || 'N/A'}</a></div>
+                                    <div><strong>Mobile:</strong> <br/> <a href="tel:${shop.mobileNumber}" style="color:var(--cyan);text-decoration:none;font-weight:600;">+91 ${shop.mobileNumber || 'N/A'}</a></div>
                                 </div>
                                 <div class="detail-item">
                                     <div class="detail-icon">📍</div>
-                                    <div><strong>Address:</strong> <br/> ${shop.address || 'N/A'}</div>
+                                    <div><strong>Address:</strong> <br/> ${address}</div>
                                 </div>
                                 <div class="detail-item">
                                     <div class="detail-icon">🗺️</div>
-                                    <div><strong>GPS:</strong> <br/> <a href="${mapsUrl}" target="_blank">View on Maps</a></div>
+                                    <div><strong>GPS Coordinates:</strong> <br/> <a href="${mapsUrl}" target="_blank" style="color:var(--cyan);text-decoration:none;">View on Google Maps</a></div>
                                 </div>
                             </div>
                             
                             <div class="shop-details" style="margin-top: 8px;">
                                 <div class="detail-item">
                                     <div class="detail-icon">📦</div>
-                                    <div><strong>Products:</strong> ${shop.productCount || 0}</div>
+                                    <div><strong>Curated Products:</strong> ${productCount} items</div>
                                 </div>
                                 <div class="detail-item">
                                     <div class="detail-icon">🔄</div>
-                                    <div><strong>Sync ID:</strong> <span class="sync-id">${shop.syncId || 'N/A'}</span></div>
+                                    <div><strong>Sync Reference ID:</strong> <span class="sync-id">${shop.syncId || 'N/A'}</span></div>
                                 </div>
                                 <div class="detail-item">
                                     <div class="detail-icon">📅</div>
@@ -589,7 +599,7 @@
                                 </div>
                                 <div class="detail-item">
                                     <div class="detail-icon">⚙️</div>
-                                    <div><strong>Restrictions:</strong> ${shop.restrictions || 'None'}</div>
+                                    <div><strong>Status & Limits:</strong> ${restrictionsText}</div>
                                 </div>
                             </div>
                         </div>
